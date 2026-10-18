@@ -15,7 +15,11 @@ services:
         sync: false
       - key: FB_PAGE_ACCESS_TOKEN
         sync: false
+      # Set in the Render dashboard (not here), so dashboard changes are never overwritten.
+      # DRY_RUN=true only logs; false hides toxic comments. TOXIC_THRESHOLD defaults to 0.80.
       - key: DRY_RUN
-        value: "true"
+        sync: false
       - key: TOXIC_THRESHOLD
-        value: "0.80"
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
