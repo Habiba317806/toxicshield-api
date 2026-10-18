@@ -90,6 +90,21 @@ async def check_credentials() -> dict:
     return {"ok": True, "page_id": data.get("id"), "page_name": data.get("name")}
 
 
+async def subscribe_page(fields: str = "feed") -> dict:
+    """Subscribes the Page (from the Page token) to this app's webhook, or lists the subscription."""
+    proof = hmac.new(
+        settings.FB_APP_SECRET.encode(), settings.FB_PAGE_ACCESS_TOKEN.encode(), hashlib.sha256
+    ).hexdigest()
+    url = f"https://graph.facebook.com/{settings.GRAPH_API_VERSION}/me/subscribed_apps"
+    auth = {"access_token": settings.FB_PAGE_ACCESS_TOKEN, "appsecret_proof": proof}
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(url, data={**auth, "subscribed_fields": fields})
+        if resp.status_code != 200:
+            return {"ok": False, "error": resp.json().get("error", {}).get("message", resp.text)}
+        current = (await client.get(url, params=auth)).json()
+    return {"ok": True, "subscriptions": current.get("data", [])}
+
+
 async def moderate(comments: list[dict], classifier) -> None:
     """Background task: classify each comment and hide toxic ones."""
     if not comments:

@@ -159,6 +159,15 @@ def test_facebook_check_requires_api_key(client):
     assert client.get("/facebook/check").status_code == 401
 
 
+def test_facebook_subscribe(client, monkeypatch):
+    seen = []
+    _mock_graph(monkeypatch, 200, {"success": True, "data": [{"name": "ToxicShield", "subscribed_fields": ["feed"]}]}, seen)
+    r = client.post("/facebook/subscribe", headers={"X-API-Key": KEY})
+    assert r.json()["ok"] is True
+    assert seen[0].method == "POST" and b"subscribed_fields=feed" in seen[0].content
+    assert client.post("/facebook/subscribe").status_code == 401
+
+
 def test_moderation_log_endpoint(client):
     post_signed(client, comment_event("c_log", "I will kill you"))
     r = client.get("/moderation/log", headers={"X-API-Key": KEY})

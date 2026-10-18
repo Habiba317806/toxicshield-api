@@ -120,6 +120,12 @@ async def facebook_check():
     return await facebook.check_credentials()
 
 
+@app.post("/facebook/subscribe", dependencies=[Depends(require_api_key)])
+async def facebook_subscribe():
+    """Subscribes the Page to this app's 'feed' webhook (new posts and comments)."""
+    return await facebook.subscribe_page("feed")
+
+
 @app.get("/moderation/log", dependencies=[Depends(require_api_key)])
 def moderation_log(limit: int = Query(50, ge=1, le=200)):
     """Most recent moderation decisions (since the server started)."""
