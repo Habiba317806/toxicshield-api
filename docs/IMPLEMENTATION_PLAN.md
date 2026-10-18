@@ -22,8 +22,8 @@ Legend: 🤖 = Claude does it · 👤 = you do it (needs your accounts, password
 ## ⚠️ Before starting: free disk space
 
 The PC had **only 1.8 GB free on C:**. Flutter + Android SDK + Gradle caches need about **10 GB**.
-👤 Free up at least **12 GB** first (Settings → System → Storage → Temporary files / Cleanup recommendations,
-empty the Recycle Bin, move large Downloads/videos elsewhere).
+**Solved:** the project now lives on **F:** (`F:\Hate Speech Classifier`, ~310 GB free) and the tools will be installed in `F:\dev\`.
+Freeing a little space on C: is still wise (Windows and Gradle caches use it).
 
 Other facts from the PC check: Windows 11, Intel i3-1115G4, 8 GB RAM, Java 20 installed (Flutter's Android
 build works best with **JDK 17**, which 🤖 will install separately without touching Java 20), Node.js 24 installed,
@@ -53,7 +53,7 @@ exchanges it for a JWT). Facebook tokens never touch the phone; no Facebook SDK 
 |---|---|---|---|
 | 1 | 👤 | Create Supabase project | See **Guide A**. Done: you say "Supabase ready". |
 | 2 | 👤 | Copy the **Session pooler** connection string | See **Guide A** step 6. Keep it private (Notepad). |
-| 3 | 🤖 | Install **Flutter SDK**, **Android command-line tools + SDK**, **JDK 17** in `C:\Users\User\dev\` (no admin needed). Needs 👤 to **accept the Android SDK licence** (Guide B). | `flutter doctor` shows Flutter + Android toolchain OK. |
+| 3 | 🤖 | Install **Flutter SDK**, **Android command-line tools + SDK**, **JDK 17** in `F:\dev\` (no admin needed; C: is nearly full). Needs 👤 to **accept the Android SDK licence** (Guide B). | `flutter doctor` shows Flutter + Android toolchain OK. |
 | 4 | 👤 | Enable **USB debugging** on your Android phone | See **Guide C**. |
 | 5 | 🤖 | Run `flutter doctor`, fix anything missing; connect phone and confirm `flutter devices` lists it | Phone listed. |
 
@@ -163,7 +163,7 @@ toxicshield_app/lib/
 ### Guide B – Accept the Android SDK licence (step 3)
 Claude cannot accept licence agreements for you. When Claude says the SDK is downloaded:
 1. Open the **Terminal** in the app (or PowerShell) and run the command Claude gives you, e.g.
-   `C:\Users\User\dev\android-sdk\cmdline-tools\latest\bin\sdkmanager.bat --licenses`
+   `F:\dev\android-sdk\cmdline-tools\latest\bin\sdkmanager.bat --licenses`
 2. Read each licence and type **y** + Enter for each one.
 3. Tell Claude "licences accepted".
 
