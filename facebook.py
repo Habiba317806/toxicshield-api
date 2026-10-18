@@ -15,6 +15,28 @@ import settings
 log = logging.getLogger("toxicshield.facebook")
 LOG_FILE = Path(__file__).parent / "moderation_log.jsonl"
 recent_actions: deque = deque(maxlen=200)
+recent_deliveries: deque = deque(maxlen=50)  # every webhook call, for troubleshooting
+
+
+def record_delivery(signature_ok: bool, payload: dict | None, accepted: int) -> None:
+    changes = []
+    for entry in (payload or {}).get("entry", []):
+        for change in entry.get("changes", []):
+            value = change.get("value", {})
+            changes.append({
+                "field": change.get("field"),
+                "item": value.get("item"),
+                "verb": value.get("verb"),
+                "from_page_itself": value.get("from", {}).get("id") == entry.get("id"),
+                "has_message": bool(value.get("message")),
+            })
+    recent_deliveries.appendleft({
+        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "signature_ok": signature_ok,
+        "object": (payload or {}).get("object"),
+        "changes": changes,
+        "comments_accepted": accepted,
+    })
 
 
 def signature_is_valid(raw_body: bytes, header: str | None) -> bool:
@@ -110,6 +132,37 @@ def _error(resp: httpx.Response) -> str:
         return resp.json().get("error", {}).get("message", resp.text)
     except ValueError:
         return resp.text
+
+
+async def status() -> dict:
+    """What Facebook currently has registered: the app's webhooks and the Page's subscribed apps."""
+    if not (settings.FB_PAGE_ACCESS_TOKEN and settings.FB_APP_SECRET):
+        return {"ok": False, "error": "Page token or App Secret not set"}
+    base = f"https://graph.facebook.com/{settings.GRAPH_API_VERSION}"
+    proof = hmac.new(
+        settings.FB_APP_SECRET.encode(), settings.FB_PAGE_ACCESS_TOKEN.encode(), hashlib.sha256
+    ).hexdigest()
+    page_auth = {"access_token": settings.FB_PAGE_ACCESS_TOKEN, "appsecret_proof": proof}
+    out: dict = {"ok": True}
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.get(f"{base}/app", params={**page_auth, "fields": "id,name"})
+        if resp.status_code != 200:
+            return {"ok": False, "step": "find_app", "error": _error(resp)}
+        app_id = resp.json()["id"]
+        out["app_id"] = app_id
+        resp = await client.get(f"{base}/{app_id}/subscriptions",
+                                params={"access_token": f"{app_id}|{settings.FB_APP_SECRET}"})
+        out["app_webhooks"] = resp.json().get("data") if resp.status_code == 200 else {"error": _error(resp)}
+        resp = await client.get(f"{base}/me/subscribed_apps", params=page_auth)
+        out["page_subscribed_apps"] = resp.json().get("data") if resp.status_code == 200 else {"error": _error(resp)}
+        resp = await client.get(f"{base}/debug_token", params={
+            "input_token": settings.FB_PAGE_ACCESS_TOKEN, "access_token": f"{app_id}|{settings.FB_APP_SECRET}"})
+        if resp.status_code == 200:
+            d = resp.json().get("data", {})
+            out["page_token"] = {"valid": d.get("is_valid"), "type": d.get("type"),
+                                 "expires_at": d.get("expires_at"), "scopes": d.get("scopes")}
+    out["recent_deliveries"] = list(recent_deliveries)[:10]
+    return out
 
 
 async def setup_webhook(callback_url: str) -> dict:

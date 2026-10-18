@@ -108,8 +108,11 @@ async def webhook_receive(request: Request, background: BackgroundTasks):
     """Receives Page events, replies immediately, moderates comments in the background."""
     raw = await request.body()
     if not facebook.signature_is_valid(raw, request.headers.get("X-Hub-Signature-256")):
+        facebook.record_delivery(False, None, 0)
         raise HTTPException(status_code=403, detail="Invalid signature")
-    comments = facebook.extract_new_comments(json.loads(raw))
+    payload = json.loads(raw)
+    comments = facebook.extract_new_comments(payload)
+    facebook.record_delivery(True, payload, len(comments))
     background.add_task(facebook.moderate, comments, state["clf"])
     return {"received": len(comments)}
 
@@ -124,6 +127,12 @@ async def facebook_check():
 async def facebook_subscribe():
     """Subscribes the Page to this app's 'feed' webhook (new posts and comments)."""
     return await facebook.subscribe_page("feed")
+
+
+@app.get("/facebook/status", dependencies=[Depends(require_api_key)])
+async def facebook_status():
+    """Troubleshooting: Facebook's view of the webhook, plus the last webhook deliveries received."""
+    return await facebook.status()
 
 
 @app.post("/facebook/setup", dependencies=[Depends(require_api_key)])
