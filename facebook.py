@@ -67,6 +67,29 @@ async def hide_comment(comment_id: str) -> None:
         resp.raise_for_status()
 
 
+async def check_credentials() -> dict:
+    """Confirms the Page token works and the App Secret matches it (via appsecret_proof)."""
+    if not settings.FB_PAGE_ACCESS_TOKEN or not settings.FB_APP_SECRET:
+        return {"ok": False, "error": "FB_PAGE_ACCESS_TOKEN or FB_APP_SECRET is not set"}
+    proof = hmac.new(
+        settings.FB_APP_SECRET.encode(), settings.FB_PAGE_ACCESS_TOKEN.encode(), hashlib.sha256
+    ).hexdigest()
+    url = f"https://graph.facebook.com/{settings.GRAPH_API_VERSION}/me"
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.get(
+            url,
+            params={
+                "fields": "id,name",
+                "access_token": settings.FB_PAGE_ACCESS_TOKEN,
+                "appsecret_proof": proof,
+            },
+        )
+    data = resp.json()
+    if resp.status_code != 200:
+        return {"ok": False, "error": data.get("error", {}).get("message", resp.text)}
+    return {"ok": True, "page_id": data.get("id"), "page_name": data.get("name")}
+
+
 async def moderate(comments: list[dict], classifier) -> None:
     """Background task: classify each comment and hide toxic ones."""
     if not comments:

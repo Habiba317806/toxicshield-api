@@ -114,6 +114,12 @@ async def webhook_receive(request: Request, background: BackgroundTasks):
     return {"received": len(comments)}
 
 
+@app.get("/facebook/check", dependencies=[Depends(require_api_key)])
+async def facebook_check():
+    """Checks the Page token and App Secret against Facebook (values are never returned)."""
+    return await facebook.check_credentials()
+
+
 @app.get("/moderation/log", dependencies=[Depends(require_api_key)])
 def moderation_log(limit: int = Query(50, ge=1, le=200)):
     """Most recent moderation decisions (since the server started)."""

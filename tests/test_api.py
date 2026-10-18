@@ -128,6 +128,37 @@ def test_predict_requires_api_key(client):
     assert r.status_code == 200 and r.json()["is_toxic"] is True
 
 
+def _mock_graph(monkeypatch, status, body, seen):
+    real_client = facebook.httpx.AsyncClient
+
+    def handler(request):
+        seen.append(request)
+        return facebook.httpx.Response(status, json=body)
+
+    monkeypatch.setattr(facebook.httpx, "AsyncClient",
+                        lambda **kw: real_client(transport=facebook.httpx.MockTransport(handler), **kw))
+
+
+def test_facebook_check_ok(client, monkeypatch):
+    seen = []
+    _mock_graph(monkeypatch, 200, {"id": PAGE_ID, "name": "Toxic Shield"}, seen)
+    r = client.get("/facebook/check", headers={"X-API-Key": KEY})
+    assert r.json() == {"ok": True, "page_id": PAGE_ID, "page_name": "Toxic Shield"}
+    expected = hmac.new(SECRET.encode(), b"fake-page-token", hashlib.sha256).hexdigest()
+    assert seen[0].url.params["appsecret_proof"] == expected
+    assert "fake-page-token" not in r.text and SECRET not in r.text
+
+
+def test_facebook_check_bad_secret(client, monkeypatch):
+    _mock_graph(monkeypatch, 400, {"error": {"message": "Invalid appsecret_proof provided in the API argument"}}, [])
+    r = client.get("/facebook/check", headers={"X-API-Key": KEY})
+    assert r.json()["ok"] is False and "appsecret_proof" in r.json()["error"]
+
+
+def test_facebook_check_requires_api_key(client):
+    assert client.get("/facebook/check").status_code == 401
+
+
 def test_moderation_log_endpoint(client):
     post_signed(client, comment_event("c_log", "I will kill you"))
     r = client.get("/moderation/log", headers={"X-API-Key": KEY})
