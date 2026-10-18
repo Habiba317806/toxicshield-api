@@ -1,0 +1,12 @@
+﻿.venv/
+.env
+__pycache__/
+.pytest_cache/
+moderation_log.jsonl
+toxicshield_model/training_args.bin
+.venv-deploy/
+toxicshield_onnx/model_fp32.onnx
+# Original model is too big for GitHub (100 MB limit); keep a backup elsewhere
+toxicshield_model/model.safetensors
+toxicshield_model/training_args.bin
+.claude/

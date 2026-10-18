@@ -1,0 +1,18 @@
+{
+  "label2id": {
+    "Death Threat": 0,
+    "Ethnicity Discrimination": 1,
+    "Non-Toxic": 2,
+    "Religious Attack": 3,
+    "Vulgar Language": 4,
+    "body_shaming": 5
+  },
+  "id2label": {
+    "0": "Death Threat",
+    "1": "Ethnicity Discrimination",
+    "2": "Non-Toxic",
+    "3": "Religious Attack",
+    "4": "Vulgar Language",
+    "5": "body_shaming"
+  }
+}

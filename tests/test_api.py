@@ -1,0 +1,134 @@
+"""Local tests with fake Facebook requests. Run: .venv\\Scripts\\python.exe -m pytest -q"""
+import hashlib
+import hmac
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import facebook  # noqa: E402
+import main  # noqa: E402
+import settings  # noqa: E402
+
+SECRET = "test-app-secret"
+VERIFY = "test-verify-token"
+KEY = "test-api-key"
+PAGE_ID = "111"
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(main.app) as c:
+        yield c
+
+
+@pytest.fixture(autouse=True)
+def config(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "FB_APP_SECRET", SECRET)
+    monkeypatch.setattr(settings, "FB_VERIFY_TOKEN", VERIFY)
+    monkeypatch.setattr(settings, "FB_PAGE_ACCESS_TOKEN", "fake-page-token")
+    monkeypatch.setattr(settings, "API_KEY", KEY)
+    monkeypatch.setattr(settings, "DRY_RUN", False)
+    monkeypatch.setattr(settings, "TOXIC_THRESHOLD", 0.80)
+    monkeypatch.setattr(settings, "HIDE_LABELS", [])
+    monkeypatch.setattr(facebook, "LOG_FILE", tmp_path / "log.jsonl")
+    facebook.recent_actions.clear()
+    hidden: list[str] = []
+
+    async def fake_hide(comment_id):
+        hidden.append(comment_id)
+
+    monkeypatch.setattr(facebook, "hide_comment", fake_hide)
+    return hidden
+
+
+def comment_event(comment_id, message, from_id="999"):
+    return {
+        "object": "page",
+        "entry": [{
+            "id": PAGE_ID,
+            "changes": [{
+                "field": "feed",
+                "value": {
+                    "item": "comment", "verb": "add", "comment_id": comment_id,
+                    "post_id": f"{PAGE_ID}_1", "message": message,
+                    "from": {"id": from_id, "name": "Someone"},
+                },
+            }],
+        }],
+    }
+
+
+def post_signed(client, payload, secret=SECRET):
+    body = json.dumps(payload).encode()
+    sig = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return client.post("/webhook", content=body,
+                       headers={"Content-Type": "application/json", "X-Hub-Signature-256": sig})
+
+
+def test_verify_handshake_ok(client):
+    r = client.get("/webhook", params={"hub.mode": "subscribe", "hub.verify_token": VERIFY, "hub.challenge": "12345"})
+    assert r.status_code == 200 and r.text == "12345"
+
+
+def test_verify_handshake_wrong_token(client):
+    r = client.get("/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "nope", "hub.challenge": "1"})
+    assert r.status_code == 403
+
+
+def test_bad_signature_rejected(client, config):
+    r = post_signed(client, comment_event("c1", "I will kill you"), secret="wrong")
+    assert r.status_code == 403 and config == []
+
+
+def test_missing_signature_rejected(client):
+    r = client.post("/webhook", json=comment_event("c1", "I will kill you"))
+    assert r.status_code == 403
+
+
+def test_toxic_comment_hidden(client, config):
+    r = post_signed(client, comment_event("c_toxic", "I will kill you"))
+    assert r.status_code == 200 and r.json() == {"received": 1}
+    assert config == ["c_toxic"]
+    assert facebook.recent_actions[0]["action"] == "hidden"
+    assert facebook.recent_actions[0]["label"] == "Death Threat"
+
+
+def test_clean_comment_not_hidden(client, config):
+    post_signed(client, comment_event("c_clean", "Have a wonderful day!"))
+    assert config == []
+    assert facebook.recent_actions[0]["action"] == "none"
+
+
+def test_page_own_comment_ignored(client, config):
+    r = post_signed(client, comment_event("c_page", "I will kill you", from_id=PAGE_ID))
+    assert r.json() == {"received": 0} and config == []
+
+
+def test_dry_run_only_logs(client, config, monkeypatch):
+    monkeypatch.setattr(settings, "DRY_RUN", True)
+    post_signed(client, comment_event("c_dry", "I will kill you"))
+    assert config == []
+    assert facebook.recent_actions[0]["action"] == "would_hide"
+
+
+def test_hide_labels_filter(client, config, monkeypatch):
+    monkeypatch.setattr(settings, "HIDE_LABELS", ["Vulgar Language"])
+    post_signed(client, comment_event("c_threat", "I will kill you"))
+    assert config == []
+
+
+def test_predict_requires_api_key(client):
+    assert client.post("/predict", json={"text": "hi"}).status_code == 401
+    r = client.post("/predict", json={"text": "I will kill you"}, headers={"X-API-Key": KEY})
+    assert r.status_code == 200 and r.json()["is_toxic"] is True
+
+
+def test_moderation_log_endpoint(client):
+    post_signed(client, comment_event("c_log", "I will kill you"))
+    r = client.get("/moderation/log", headers={"X-API-Key": KEY})
+    assert r.status_code == 200 and r.json()[0]["comment_id"] == "c_log"

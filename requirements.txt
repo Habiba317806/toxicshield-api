@@ -1,0 +1,8 @@
+﻿# Deployment (small ONNX model, no PyTorch)
+fastapi==0.143.3
+uvicorn[standard]==0.54.0
+httpx==0.28.1
+python-dotenv==1.2.4
+onnxruntime==1.31.0
+tokenizers==0.23.3
+numpy==2.5.4
