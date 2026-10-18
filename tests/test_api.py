@@ -14,6 +14,7 @@ import facebook  # noqa: E402
 import main  # noqa: E402
 import settings  # noqa: E402
 
+REAL_HIDE = facebook.hide_comment  # the autouse fixture replaces it with a fake
 SECRET = "test-app-secret"
 VERIFY = "test-verify-token"
 KEY = "test-api-key"
@@ -204,6 +205,41 @@ def test_legal_pages(client, monkeypatch):
         r = client.get(path)
         assert r.status_code == 200 and "text/html" in r.headers["content-type"]
         assert title in r.text and "owner@example.com" in r.text
+
+
+def _patch_client(monkeypatch, handler):
+    real_client = facebook.httpx.AsyncClient
+    monkeypatch.setattr(facebook.httpx, "AsyncClient",
+                        lambda **kw: real_client(transport=facebook.httpx.MockTransport(handler), **kw))
+
+
+def test_hide_retries_after_timeout(monkeypatch):
+    import asyncio
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) == 1:
+            raise facebook.httpx.ReadTimeout("timed out", request=request)
+        return facebook.httpx.Response(200, json={"success": True})
+
+    _patch_client(monkeypatch, handler)
+
+    async def no_sleep(_):
+        pass
+
+    monkeypatch.setattr(facebook.asyncio, "sleep", no_sleep)
+    asyncio.run(REAL_HIDE("c1"))
+    assert len(calls) == 2
+
+
+def test_hide_failure_has_error_text(client, monkeypatch):
+    monkeypatch.setattr(facebook, "hide_comment", REAL_HIDE)
+    _patch_client(monkeypatch, lambda request: facebook.httpx.Response(
+        400, json={"error": {"message": "Unsupported post request"}}))
+    post_signed(client, comment_event("c_fail", "I will kill you"))
+    rec = facebook.recent_actions[0]
+    assert rec["action"] == "hide_failed" and rec["error"] == "HTTP 400: Unsupported post request"
 
 
 def test_moderation_log_endpoint(client):

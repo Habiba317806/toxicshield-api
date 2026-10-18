@@ -1,4 +1,5 @@
 """Facebook Page webhook helpers: signature check, comment parsing, moderation."""
+import asyncio
 import hashlib
 import hmac
 import json
@@ -80,13 +81,28 @@ def should_hide(prediction: dict) -> bool:
     return not settings.HIDE_LABELS or prediction["label"] in settings.HIDE_LABELS
 
 
-async def hide_comment(comment_id: str) -> None:
+async def hide_comment(comment_id: str, attempts: int = 3) -> None:
+    """Hides a comment; retries on timeouts, network errors and Facebook 5xx responses."""
     url = f"https://graph.facebook.com/{settings.GRAPH_API_VERSION}/{comment_id}"
-    async with httpx.AsyncClient(timeout=15) as client:
-        resp = await client.post(
-            url, data={"is_hidden": "true", "access_token": settings.FB_PAGE_ACCESS_TOKEN}
-        )
-        resp.raise_for_status()
+    data = {"is_hidden": "true", "access_token": settings.FB_PAGE_ACCESS_TOKEN}
+    for attempt in range(1, attempts + 1):
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.post(url, data=data)
+            if resp.status_code < 500 or attempt == attempts:
+                resp.raise_for_status()
+                return
+        except httpx.TransportError:
+            if attempt == attempts:
+                raise
+        await asyncio.sleep(2 * attempt)
+
+
+def describe_error(exc: Exception) -> str:
+    resp = getattr(exc, "response", None)
+    if resp is not None and resp.text:
+        return f"HTTP {resp.status_code}: {_error(resp)}"
+    return f"{type(exc).__name__}: {exc}".rstrip(": ")
 
 
 async def check_credentials() -> dict:
@@ -229,7 +245,7 @@ async def moderate(comments: list[dict], classifier) -> None:
                     action = "hidden"
                 except httpx.HTTPError as exc:
                     action = "hide_failed"
-                    error = getattr(getattr(exc, "response", None), "text", None) or str(exc)
+                    error = describe_error(exc)
         record = {
             "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             **comment,
