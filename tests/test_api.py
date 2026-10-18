@@ -168,6 +168,36 @@ def test_facebook_subscribe(client, monkeypatch):
     assert client.post("/facebook/subscribe").status_code == 401
 
 
+def test_facebook_setup(client, monkeypatch):
+    seen = []
+    real_client = facebook.httpx.AsyncClient
+
+    def handler(request):
+        seen.append(request)
+        path = request.url.path
+        if path.endswith("/app"):
+            return facebook.httpx.Response(200, json={"id": "777", "name": "ToxicShield"})
+        if path.endswith("/777/subscriptions") and request.method == "POST":
+            return facebook.httpx.Response(200, json={"success": True})
+        if path.endswith("/777/subscriptions"):
+            return facebook.httpx.Response(200, json={"data": [{"object": "page", "active": True, "fields": [{"name": "feed"}]}]})
+        if path.endswith("/me/subscribed_apps"):
+            return facebook.httpx.Response(200, json={"success": True, "data": [{"subscribed_fields": ["feed"]}]})
+        return facebook.httpx.Response(404, json={"error": {"message": "unexpected " + path}})
+
+    monkeypatch.setattr(facebook.httpx, "AsyncClient",
+                        lambda **kw: real_client(transport=facebook.httpx.MockTransport(handler), **kw))
+    r = client.post("/facebook/setup", headers={"X-API-Key": KEY})
+    body = r.json()
+    assert body["ok"] is True, body
+    assert body["callback_url"] == "https://testserver/webhook"
+    assert body["app_webhooks"] == [{"object": "page", "active": True, "fields": ["feed"]}]
+    register = next(x for x in seen if x.method == "POST" and x.url.path.endswith("/777/subscriptions"))
+    assert b"verify_token=" + VERIFY.encode() in register.content and b"object=page" in register.content
+    assert SECRET not in r.text and VERIFY not in r.text
+    assert client.post("/facebook/setup").status_code == 401
+
+
 def test_moderation_log_endpoint(client):
     post_signed(client, comment_event("c_log", "I will kill you"))
     r = client.get("/moderation/log", headers={"X-API-Key": KEY})

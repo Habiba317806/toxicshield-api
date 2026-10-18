@@ -105,6 +105,60 @@ async def subscribe_page(fields: str = "feed") -> dict:
     return {"ok": True, "subscriptions": current.get("data", [])}
 
 
+def _error(resp: httpx.Response) -> str:
+    try:
+        return resp.json().get("error", {}).get("message", resp.text)
+    except ValueError:
+        return resp.text
+
+
+async def setup_webhook(callback_url: str) -> dict:
+    """Registers this server as the app's Page webhook (feed) and subscribes the Page to the app.
+
+    Meta calls GET callback_url during registration, so this server must be reachable.
+    """
+    if not (settings.FB_PAGE_ACCESS_TOKEN and settings.FB_APP_SECRET and settings.FB_VERIFY_TOKEN):
+        return {"ok": False, "step": "config", "error": "Page token, App Secret or verify token not set"}
+    base = f"https://graph.facebook.com/{settings.GRAPH_API_VERSION}"
+    proof = hmac.new(
+        settings.FB_APP_SECRET.encode(), settings.FB_PAGE_ACCESS_TOKEN.encode(), hashlib.sha256
+    ).hexdigest()
+    async with httpx.AsyncClient(timeout=30) as client:
+        # 1. Which app does the Page token belong to?
+        resp = await client.get(f"{base}/app", params={"access_token": settings.FB_PAGE_ACCESS_TOKEN, "appsecret_proof": proof})
+        if resp.status_code != 200:
+            return {"ok": False, "step": "find_app", "error": _error(resp)}
+        app_id = resp.json()["id"]
+        app_token = f"{app_id}|{settings.FB_APP_SECRET}"
+
+        # 2. Register the webhook for the Page object, 'feed' field
+        resp = await client.post(f"{base}/{app_id}/subscriptions", data={
+            "object": "page",
+            "callback_url": callback_url,
+            "fields": "feed",
+            "verify_token": settings.FB_VERIFY_TOKEN,
+            "include_values": "true",
+            "access_token": app_token,
+        })
+        if resp.status_code != 200:
+            return {"ok": False, "step": "register_webhook", "app_id": app_id, "error": _error(resp)}
+        resp = await client.get(f"{base}/{app_id}/subscriptions", params={"access_token": app_token})
+        app_subs = resp.json().get("data", []) if resp.status_code == 200 else []
+
+    # 3. Connect the Page to the app
+    page = await subscribe_page("feed")
+    if not page["ok"]:
+        return {"ok": False, "step": "subscribe_page", "app_id": app_id, "error": page["error"]}
+    return {
+        "ok": True,
+        "app_id": app_id,
+        "callback_url": callback_url,
+        "app_webhooks": [{"object": s.get("object"), "active": s.get("active"),
+                          "fields": [f.get("name") for f in s.get("fields", [])]} for s in app_subs],
+        "page_subscriptions": page["subscriptions"],
+    }
+
+
 async def moderate(comments: list[dict], classifier) -> None:
     """Background task: classify each comment and hide toxic ones."""
     if not comments:

@@ -126,6 +126,13 @@ async def facebook_subscribe():
     return await facebook.subscribe_page("feed")
 
 
+@app.post("/facebook/setup", dependencies=[Depends(require_api_key)])
+async def facebook_setup(request: Request):
+    """One-time setup: registers <this server>/webhook in the Meta app and subscribes the Page."""
+    callback = settings.PUBLIC_URL.rstrip("/") if settings.PUBLIC_URL else f"https://{request.url.hostname}"
+    return await facebook.setup_webhook(f"{callback}/webhook")
+
+
 @app.get("/moderation/log", dependencies=[Depends(require_api_key)])
 def moderation_log(limit: int = Query(50, ge=1, le=200)):
     """Most recent moderation decisions (since the server started)."""

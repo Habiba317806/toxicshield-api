@@ -22,6 +22,8 @@ FB_APP_SECRET = os.getenv("FB_APP_SECRET", "")
 FB_VERIFY_TOKEN = os.getenv("FB_VERIFY_TOKEN", "")
 FB_PAGE_ACCESS_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")
 GRAPH_API_VERSION = os.getenv("GRAPH_API_VERSION", "v24.0")
+# Public https address of this server (used by /facebook/setup). Empty = taken from the request.
+PUBLIC_URL = os.getenv("PUBLIC_URL", "")
 
 # Moderation rules
 TOXIC_THRESHOLD = float(os.getenv("TOXIC_THRESHOLD", "0.80"))
