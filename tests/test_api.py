@@ -198,6 +198,14 @@ def test_facebook_setup(client, monkeypatch):
     assert client.post("/facebook/setup").status_code == 401
 
 
+def test_legal_pages(client, monkeypatch):
+    monkeypatch.setattr(settings, "CONTACT_EMAIL", "owner@example.com")
+    for path, title in (("/privacy", "Privacy Policy"), ("/data-deletion", "Data Deletion")):
+        r = client.get(path)
+        assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+        assert title in r.text and "owner@example.com" in r.text
+
+
 def test_moderation_log_endpoint(client):
     post_signed(client, comment_event("c_log", "I will kill you"))
     r = client.get("/moderation/log", headers={"X-API-Key": KEY})

@@ -9,11 +9,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Security
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
 import facebook
+import legal_pages
 import settings
 from classifier import load_classifier
 
@@ -64,6 +65,16 @@ class Prediction(BaseModel):
 @app.get("/")
 def root():
     return {"service": "ToxicShield API", "docs": "/docs", "health": "/health"}
+
+
+@app.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
+def privacy():
+    return legal_pages.privacy_policy()
+
+
+@app.get("/data-deletion", response_class=HTMLResponse, include_in_schema=False)
+def data_deletion():
+    return legal_pages.data_deletion()
 
 
 @app.get("/health")

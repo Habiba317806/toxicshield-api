@@ -25,6 +25,10 @@ GRAPH_API_VERSION = os.getenv("GRAPH_API_VERSION", "v24.0")
 # Public https address of this server (used by /facebook/setup). Empty = taken from the request.
 PUBLIC_URL = os.getenv("PUBLIC_URL", "")
 
+# Shown on /privacy and /data-deletion (Meta needs these pages to make the app Live)
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "")
+POLICY_DATE = os.getenv("POLICY_DATE", "18 October 2026")
+
 # Moderation rules
 TOXIC_THRESHOLD = float(os.getenv("TOXIC_THRESHOLD", "0.80"))
 # Labels whose comments get hidden. Empty = every toxic label.
