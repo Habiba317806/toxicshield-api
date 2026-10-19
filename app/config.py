@@ -7,6 +7,12 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent  # project folder
 load_dotenv(ROOT / ".env")
 
+# Values pasted into a dashboard often carry a stray space or line break; ignore them.
+for _name in [n for n in os.environ if n.isupper()]:
+    _value = os.environ[_name]
+    if _value != _value.strip():
+        os.environ[_name] = _value.strip()
+
 
 def _bool(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}

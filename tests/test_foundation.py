@@ -119,6 +119,19 @@ def test_check_db_reports_reason_for_bad_url(monkeypatch):
     assert db.check_db().startswith("error: OperationalError: ")
 
 
+def test_settings_ignore_stray_whitespace(monkeypatch):
+    import importlib
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@h:5432/postgres\n")
+    monkeypatch.setenv("JWT_SECRET", "  abc  ")
+    try:
+        cfg = importlib.reload(config)
+        assert cfg.DATABASE_URL == "postgresql://u:p@h:5432/postgres" and cfg.JWT_SECRET == "abc"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)
+
+
 def test_health_reports_database():
     from fastapi.testclient import TestClient
 
