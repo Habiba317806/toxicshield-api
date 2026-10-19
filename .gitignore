@@ -12,3 +12,5 @@ toxicshield_model/training_args.bin
 .claude/
 presentation/node_modules/
 presentation/_build/
+toxicshield.db
+~$*

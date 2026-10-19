@@ -21,7 +21,7 @@ def main():
     python = sys.argv[1] if len(sys.argv) > 1 else sys.executable
     env = {**os.environ, "API_KEY": "", "DRY_RUN": "true"}
     proc = subprocess.Popen(
-        [python, "-m", "uvicorn", "main:app", "--port", str(PORT), "--log-level", "warning"],
+        [python, "-m", "uvicorn", "app.main:app", "--port", str(PORT), "--log-level", "warning"],
         cwd=ROOT, env=env,
     )
     p = psutil.Process(proc.pid)

@@ -33,11 +33,30 @@ Interactive docs: `/docs`
 | `GRAPH_API_VERSION` | Graph API version (default `v24.0`) |
 | `MODEL_BACKEND` | `onnx` (default when the ONNX file exists) or `torch` |
 | `PREDICT_CHUNK_SIZE` | Texts per model run (default `2`; keeps memory low) |
+| `DATABASE_URL` | Supabase **Session pooler** `postgresql://` address. Empty = local SQLite file `toxicshield.db` |
+| `TOKEN_ENCRYPTION_KEY` | Fernet key that encrypts stored Page tokens. Never change it once Pages are connected |
+| `JWT_SECRET` | Signs the app's login tokens |
+| `FB_APP_ID`, `FB_LOGIN_CONFIG_ID` | Meta App ID and the Facebook Login for Business configuration ID |
+
+## Code layout
+
+```
+app/
+  main.py          app startup, routers
+  config.py        settings from environment / .env
+  classifier.py    model loading (ONNX or PyTorch)
+  db.py, models.py database connection and tables
+  security.py      API key, token encryption, login tokens (JWT)
+  routes/          system, predict, webhook, facebook_admin
+  services/        graph (Facebook Graph API), moderation (webhook handling)
+```
+
+The step-by-step plan for the Flutter app is in `docs/IMPLEMENTATION_PLAN.md`.
 
 ## Run locally
 
 ```
-.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
+.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 Settings are read from a `.env` file (see `.env.example`).
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent  # project folder (models live there)
 MODEL_DIR = ROOT / "toxicshield_model"
 ONNX_DIR = ROOT / "toxicshield_onnx"
 ONNX_FILE = os.getenv("ONNX_FILE", "model_int8.onnx")

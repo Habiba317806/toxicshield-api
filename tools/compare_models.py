@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from classifier import OnnxClassifier, TorchClassifier  # noqa: E402
+from app.classifier import OnnxClassifier, TorchClassifier  # noqa: E402
 
 SAMPLES = [
     "Have a wonderful day!", "Thanks for helping me with homework", "Great video, very informative",

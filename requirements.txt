@@ -1,4 +1,4 @@
-﻿# Deployment (small ONNX model, no PyTorch)
+# Deployment (small ONNX model, no PyTorch)
 fastapi==0.143.3
 uvicorn[standard]==0.54.0
 httpx==0.28.1
@@ -6,3 +6,7 @@ python-dotenv==1.2.4
 onnxruntime==1.31.0
 tokenizers==0.23.3
 numpy==2.5.4
+sqlalchemy==2.1.5
+psycopg[binary]==3.3.6
+pyjwt==2.15.1
+cryptography==50.0.2

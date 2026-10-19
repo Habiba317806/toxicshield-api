@@ -2,19 +2,23 @@
 import hashlib
 import hmac
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# Use a throw-away SQLite database for tests (set before the app is imported).
+os.environ["DATABASE_URL"] = "sqlite:///" + (Path(tempfile.mkdtemp()) / "test.db").as_posix()
 
-import facebook  # noqa: E402
-import main  # noqa: E402
-import settings  # noqa: E402
+from app import config as settings  # noqa: E402
+from app.main import app as fastapi_app  # noqa: E402
+from app.services import graph, moderation  # noqa: E402
 
-REAL_HIDE = facebook.hide_comment  # the autouse fixture replaces it with a fake
+REAL_HIDE = graph.hide_comment  # the autouse fixture replaces it with a fake
 SECRET = "test-app-secret"
 VERIFY = "test-verify-token"
 KEY = "test-api-key"
@@ -23,7 +27,7 @@ PAGE_ID = "111"
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(main.app) as c:
+    with TestClient(fastapi_app) as c:
         yield c
 
 
@@ -36,14 +40,14 @@ def config(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "DRY_RUN", False)
     monkeypatch.setattr(settings, "TOXIC_THRESHOLD", 0.80)
     monkeypatch.setattr(settings, "HIDE_LABELS", [])
-    monkeypatch.setattr(facebook, "LOG_FILE", tmp_path / "log.jsonl")
-    facebook.recent_actions.clear()
+    monkeypatch.setattr(moderation, "LOG_FILE", tmp_path / "log.jsonl")
+    moderation.recent_actions.clear()
     hidden: list[str] = []
 
     async def fake_hide(comment_id):
         hidden.append(comment_id)
 
-    monkeypatch.setattr(facebook, "hide_comment", fake_hide)
+    monkeypatch.setattr(graph, "hide_comment", fake_hide)
     return hidden
 
 
@@ -95,14 +99,14 @@ def test_toxic_comment_hidden(client, config):
     r = post_signed(client, comment_event("c_toxic", "I will kill you"))
     assert r.status_code == 200 and r.json() == {"received": 1}
     assert config == ["c_toxic"]
-    assert facebook.recent_actions[0]["action"] == "hidden"
-    assert facebook.recent_actions[0]["label"] == "Death Threat"
+    assert moderation.recent_actions[0]["action"] == "hidden"
+    assert moderation.recent_actions[0]["label"] == "Death Threat"
 
 
 def test_clean_comment_not_hidden(client, config):
     post_signed(client, comment_event("c_clean", "Have a wonderful day!"))
     assert config == []
-    assert facebook.recent_actions[0]["action"] == "none"
+    assert moderation.recent_actions[0]["action"] == "none"
 
 
 def test_page_own_comment_ignored(client, config):
@@ -114,7 +118,7 @@ def test_dry_run_only_logs(client, config, monkeypatch):
     monkeypatch.setattr(settings, "DRY_RUN", True)
     post_signed(client, comment_event("c_dry", "I will kill you"))
     assert config == []
-    assert facebook.recent_actions[0]["action"] == "would_hide"
+    assert moderation.recent_actions[0]["action"] == "would_hide"
 
 
 def test_hide_labels_filter(client, config, monkeypatch):
@@ -130,14 +134,14 @@ def test_predict_requires_api_key(client):
 
 
 def _mock_graph(monkeypatch, status, body, seen):
-    real_client = facebook.httpx.AsyncClient
+    real_client = graph.httpx.AsyncClient
 
     def handler(request):
         seen.append(request)
-        return facebook.httpx.Response(status, json=body)
+        return graph.httpx.Response(status, json=body)
 
-    monkeypatch.setattr(facebook.httpx, "AsyncClient",
-                        lambda **kw: real_client(transport=facebook.httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(graph.httpx, "AsyncClient",
+                        lambda **kw: real_client(transport=graph.httpx.MockTransport(handler), **kw))
 
 
 def test_facebook_check_ok(client, monkeypatch):
@@ -171,23 +175,23 @@ def test_facebook_subscribe(client, monkeypatch):
 
 def test_facebook_setup(client, monkeypatch):
     seen = []
-    real_client = facebook.httpx.AsyncClient
+    real_client = graph.httpx.AsyncClient
 
     def handler(request):
         seen.append(request)
         path = request.url.path
         if path.endswith("/app"):
-            return facebook.httpx.Response(200, json={"id": "777", "name": "ToxicShield"})
+            return graph.httpx.Response(200, json={"id": "777", "name": "ToxicShield"})
         if path.endswith("/777/subscriptions") and request.method == "POST":
-            return facebook.httpx.Response(200, json={"success": True})
+            return graph.httpx.Response(200, json={"success": True})
         if path.endswith("/777/subscriptions"):
-            return facebook.httpx.Response(200, json={"data": [{"object": "page", "active": True, "fields": [{"name": "feed"}]}]})
+            return graph.httpx.Response(200, json={"data": [{"object": "page", "active": True, "fields": [{"name": "feed"}]}]})
         if path.endswith("/me/subscribed_apps"):
-            return facebook.httpx.Response(200, json={"success": True, "data": [{"subscribed_fields": ["feed"]}]})
-        return facebook.httpx.Response(404, json={"error": {"message": "unexpected " + path}})
+            return graph.httpx.Response(200, json={"success": True, "data": [{"subscribed_fields": ["feed"]}]})
+        return graph.httpx.Response(404, json={"error": {"message": "unexpected " + path}})
 
-    monkeypatch.setattr(facebook.httpx, "AsyncClient",
-                        lambda **kw: real_client(transport=facebook.httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(graph.httpx, "AsyncClient",
+                        lambda **kw: real_client(transport=graph.httpx.MockTransport(handler), **kw))
     r = client.post("/facebook/setup", headers={"X-API-Key": KEY})
     body = r.json()
     assert body["ok"] is True, body
@@ -208,9 +212,9 @@ def test_legal_pages(client, monkeypatch):
 
 
 def _patch_client(monkeypatch, handler):
-    real_client = facebook.httpx.AsyncClient
-    monkeypatch.setattr(facebook.httpx, "AsyncClient",
-                        lambda **kw: real_client(transport=facebook.httpx.MockTransport(handler), **kw))
+    real_client = graph.httpx.AsyncClient
+    monkeypatch.setattr(graph.httpx, "AsyncClient",
+                        lambda **kw: real_client(transport=graph.httpx.MockTransport(handler), **kw))
 
 
 def test_hide_retries_after_timeout(monkeypatch):
@@ -220,25 +224,25 @@ def test_hide_retries_after_timeout(monkeypatch):
     def handler(request):
         calls.append(1)
         if len(calls) == 1:
-            raise facebook.httpx.ReadTimeout("timed out", request=request)
-        return facebook.httpx.Response(200, json={"success": True})
+            raise graph.httpx.ReadTimeout("timed out", request=request)
+        return graph.httpx.Response(200, json={"success": True})
 
     _patch_client(monkeypatch, handler)
 
     async def no_sleep(_):
         pass
 
-    monkeypatch.setattr(facebook.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(graph.asyncio, "sleep", no_sleep)
     asyncio.run(REAL_HIDE("c1"))
     assert len(calls) == 2
 
 
 def test_hide_failure_has_error_text(client, monkeypatch):
-    monkeypatch.setattr(facebook, "hide_comment", REAL_HIDE)
-    _patch_client(monkeypatch, lambda request: facebook.httpx.Response(
+    monkeypatch.setattr(graph, "hide_comment", REAL_HIDE)
+    _patch_client(monkeypatch, lambda request: graph.httpx.Response(
         400, json={"error": {"message": "Unsupported post request"}}))
     post_signed(client, comment_event("c_fail", "I will kill you"))
-    rec = facebook.recent_actions[0]
+    rec = moderation.recent_actions[0]
     assert rec["action"] == "hide_failed" and rec["error"] == "HTTP 400: Unsupported post request"
 
 

@@ -1,7 +1,7 @@
 """Privacy policy and data deletion pages required by Meta to switch the app to Live mode."""
 import html
 
-import settings
+from app import config
 
 _STYLE = """
 <style>
@@ -18,7 +18,7 @@ _STYLE = """
 
 
 def _contact() -> str:
-    email = settings.CONTACT_EMAIL
+    email = config.CONTACT_EMAIL
     if not email:
         return "the Page administrator through the ToxicShield Facebook Page"
     e = html.escape(email)
@@ -34,7 +34,7 @@ def _page(title: str, body: str) -> str:
 def privacy_policy() -> str:
     return _page("ToxicShield Privacy Policy", f"""
 <h1>ToxicShield Privacy Policy</h1>
-<p class="muted">Last updated: {settings.POLICY_DATE}</p>
+<p class="muted">Last updated: {config.POLICY_DATE}</p>
 
 <p>ToxicShield is a student project that automatically detects hateful or abusive comments on
 Facebook Pages managed by its owner, and hides them. This policy explains what data it handles.</p>
@@ -75,7 +75,7 @@ the service restarts, which normally happens at least once a day. No permanent d
 def data_deletion() -> str:
     return _page("ToxicShield Data Deletion", f"""
 <h1>ToxicShield Data Deletion Instructions</h1>
-<p class="muted">Last updated: {settings.POLICY_DATE}</p>
+<p class="muted">Last updated: {config.POLICY_DATE}</p>
 
 <p>ToxicShield does not keep a permanent copy of your data: comment information is held only in a
 temporary log that is erased whenever the service restarts (normally at least once a day).</p>

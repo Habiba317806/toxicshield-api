@@ -1,9 +1,11 @@
 """Configuration read from environment variables (or a local .env file)."""
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+ROOT = Path(__file__).resolve().parent.parent  # project folder
+load_dotenv(ROOT / ".env")
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -17,10 +19,22 @@ def _list(name: str) -> list[str]:
 # Protects /predict endpoints. Leave empty only for local development.
 API_KEY = os.getenv("API_KEY", "")
 
+# Database. Empty = a local SQLite file (fine for development and tests).
+# Production: the Supabase "Session pooler" postgresql:// address.
+DATABASE_URL = os.getenv("DATABASE_URL", "") or f"sqlite:///{(ROOT / 'toxicshield.db').as_posix()}"
+
+# Encrypts Facebook Page tokens stored in the database (Fernet key).
+TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY", "")
+# Signs the app's login tokens (JWT).
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+JWT_DAYS = int(os.getenv("JWT_DAYS", "30"))
+
 # Facebook / Meta app settings
+FB_APP_ID = os.getenv("FB_APP_ID", "")
 FB_APP_SECRET = os.getenv("FB_APP_SECRET", "")
+FB_LOGIN_CONFIG_ID = os.getenv("FB_LOGIN_CONFIG_ID", "")  # Facebook Login for Business configuration
 FB_VERIFY_TOKEN = os.getenv("FB_VERIFY_TOKEN", "")
-FB_PAGE_ACCESS_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")
+FB_PAGE_ACCESS_TOKEN = os.getenv("FB_PAGE_ACCESS_TOKEN", "")  # single-Page mode (before the app login)
 GRAPH_API_VERSION = os.getenv("GRAPH_API_VERSION", "v24.0")
 # Public https address of this server (used by /facebook/setup). Empty = taken from the request.
 PUBLIC_URL = os.getenv("PUBLIC_URL", "")
