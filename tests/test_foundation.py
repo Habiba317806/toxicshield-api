@@ -108,6 +108,17 @@ def test_missing_keys_give_clear_errors(monkeypatch):
     assert err.value.status_code == 503
 
 
+def test_db_error_reason_hides_secrets():
+    exc = Exception('connection to "postgresql://u:SuperSecret@h:5432/d" failed: password=SuperSecret wrong')
+    reason = db._safe_reason(exc)
+    assert "SuperSecret" not in reason and "<url>" in reason
+
+
+def test_check_db_reports_reason_for_bad_url(monkeypatch):
+    monkeypatch.setattr(db, "engine", db.make_engine("sqlite:///Z:/no/such/folder/x.db"))
+    assert db.check_db().startswith("error: OperationalError: ")
+
+
 def test_health_reports_database():
     from fastapi.testclient import TestClient
 

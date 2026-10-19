@@ -1,4 +1,5 @@
 """Database connection. SQLite locally (no DATABASE_URL), PostgreSQL (Supabase) in production."""
+import re
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine, text
@@ -44,7 +45,15 @@ def check_db() -> str:
             conn.execute(text("SELECT 1"))
         return "ok"
     except Exception as exc:  # reported on /health, never raised
-        return f"error: {type(exc).__name__}"
+        return f"error: {type(exc).__name__}: {_safe_reason(exc)}"
+
+
+def _safe_reason(exc: Exception) -> str:
+    """First line of the driver's message, with any connection URL or password removed."""
+    msg = str(getattr(exc, "orig", None) or exc).strip().splitlines()[0] if str(exc).strip() else ""
+    msg = re.sub(r"\w+(\+\w+)?://\S+", "<url>", msg)  # never echo a connection string
+    msg = re.sub(r"(?i)(password=)\S+", r"\1***", msg)
+    return msg[:200]
 
 
 def get_session() -> Iterator[Session]:
