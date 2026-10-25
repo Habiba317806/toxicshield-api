@@ -3,7 +3,8 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
 from app import config, legal_pages
-from app.db import check_db
+from app.db import SessionLocal, check_db
+from app.models import Page
 from app.state import runtime
 
 router = APIRouter()
@@ -14,6 +15,14 @@ def root():
     return {"service": "ToxicShield API", "docs": "/docs", "health": "/health"}
 
 
+def _connected_pages() -> list[dict] | str:
+    try:
+        with SessionLocal() as s:
+            return [{"name": p.name, "safe_mode": p.dry_run} for p in s.query(Page).order_by(Page.name).all()]
+    except Exception:  # database problems are already reported in "database"
+        return "unavailable"
+
+
 @router.get("/health")
 def health():
     clf = runtime.get("clf")
@@ -22,8 +31,12 @@ def health():
         "device": str(clf.device) if clf else None,
         "labels": list(clf.id2label.values()) if clf else [],
         "database": check_db(),
-        "facebook_configured": bool(config.FB_APP_SECRET and config.FB_VERIFY_TOKEN and config.FB_PAGE_ACCESS_TOKEN),
-        "dry_run": config.DRY_RUN,
+        "facebook_login_configured": bool(config.FB_APP_ID and config.FB_LOGIN_CONFIG_ID and config.FB_APP_SECRET),
+        # Each connected Page follows its own safe-mode setting (shown here, set in the app).
+        "connected_pages": _connected_pages(),
+        # Only used for Pages that were NOT connected through the login (old single-Page setup).
+        "fallback_page_configured": bool(config.FB_PAGE_ACCESS_TOKEN),
+        "fallback_dry_run": config.DRY_RUN,
     }
 
 
