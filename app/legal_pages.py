@@ -31,6 +31,10 @@ def _page(title: str, body: str) -> str:
             f"<title>{title}</title>{_STYLE}</head><body><main>{body}</main></body></html>")
 
 
+# Used by other simple server pages (e.g. the Facebook login result page)
+simple_page = _page
+
+
 def privacy_policy() -> str:
     return _page("ToxicShield Privacy Policy", f"""
 <h1>ToxicShield Privacy Policy</h1>

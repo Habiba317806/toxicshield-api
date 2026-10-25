@@ -10,7 +10,7 @@ from fastapi import FastAPI
 
 from app.classifier import load_classifier
 from app.db import init_db
-from app.routes import facebook_admin, predict, system, webhook
+from app.routes import auth, facebook_admin, predict, system, webhook
 from app.state import runtime
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -36,5 +36,5 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-for module in (system, predict, webhook, facebook_admin):
+for module in (system, auth, predict, webhook, facebook_admin):
     app.include_router(module.router)
