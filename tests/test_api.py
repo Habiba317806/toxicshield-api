@@ -44,7 +44,7 @@ def config(monkeypatch, tmp_path):
     moderation.recent_actions.clear()
     hidden: list[str] = []
 
-    async def fake_hide(comment_id):
+    async def fake_hide(comment_id, token=None):
         hidden.append(comment_id)
 
     monkeypatch.setattr(graph, "hide_comment", fake_hide)

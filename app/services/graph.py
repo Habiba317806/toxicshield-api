@@ -31,14 +31,19 @@ def describe_error(exc: Exception) -> str:
     return f"{type(exc).__name__}: {exc}".rstrip(": ")
 
 
-async def hide_comment(comment_id: str, attempts: int = 3) -> None:
-    """Hides a comment; retries on timeouts, network errors and Facebook 5xx responses."""
+async def _comment_request(method: str, comment_id: str, data: dict, token: str, attempts: int) -> None:
+    """POST/DELETE on a comment; retries on timeouts, network errors and Facebook 5xx responses."""
     url = f"{base_url()}/{comment_id}"
-    data = {"is_hidden": "true", "access_token": config.FB_PAGE_ACCESS_TOKEN}
+    payload = {**data, "access_token": token}
+    if config.FB_APP_SECRET:
+        payload["appsecret_proof"] = appsecret_proof(token)
     for attempt in range(1, attempts + 1):
         try:
             async with httpx.AsyncClient(timeout=30) as client:
-                resp = await client.post(url, data=data)
+                if method == "DELETE":
+                    resp = await client.delete(url, params=payload)
+                else:
+                    resp = await client.post(url, data=payload)
             if resp.status_code < 500 or attempt == attempts:
                 resp.raise_for_status()
                 return
@@ -46,6 +51,20 @@ async def hide_comment(comment_id: str, attempts: int = 3) -> None:
             if attempt == attempts:
                 raise
         await asyncio.sleep(2 * attempt)
+
+
+async def hide_comment(comment_id: str, token: str | None = None, attempts: int = 3) -> None:
+    """Hides a comment (still visible to its author and their friends)."""
+    await _comment_request("POST", comment_id, {"is_hidden": "true"}, token or config.FB_PAGE_ACCESS_TOKEN, attempts)
+
+
+async def unhide_comment(comment_id: str, token: str, attempts: int = 3) -> None:
+    await _comment_request("POST", comment_id, {"is_hidden": "false"}, token, attempts)
+
+
+async def delete_comment(comment_id: str, token: str, attempts: int = 3) -> None:
+    """Deletes a comment for everyone. Cannot be undone."""
+    await _comment_request("DELETE", comment_id, {}, token, attempts)
 
 
 async def check_credentials() -> dict:
